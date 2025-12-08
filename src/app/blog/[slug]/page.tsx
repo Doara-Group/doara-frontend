@@ -13,17 +13,8 @@ import { BlogFooter } from "@/components/blog/blog-footer";
 import { CodeBlock } from "@/components/blog/code-block";
 import { CalendarDays, User, Clock, ArrowUp, ArrowDown, Home, ChevronRight } from "lucide-react";
 import "highlight.js/styles/github-dark.css";
-
-interface BlogPost {
-  slug: string;
-  title: string;
-  description: string;
-  author: string;
-  date: string;
-  tags: string[];
-  image: string;
-  content: string;
-}
+import { blogApi } from "@/service/blog.api";
+import { BlogPost as ApiBlogPost } from "@/types/blog.types";
 
 interface Heading {
   id: string;
@@ -32,7 +23,7 @@ interface Heading {
 }
 
 export default function BlogPostPage({ params }: { params: { slug: string } }) {
-  const [post, setPost] = useState<BlogPost | null>(null);
+  const [post, setPost] = useState<ApiBlogPost | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [activeId, setActiveId] = useState<string>("");
@@ -41,23 +32,21 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
 
   useEffect(() => {
     setIsLoading(true);
-    // Fetch post data
-    fetch(`/api/blog/${params.slug}`)
-      .then((res) => res.json())
-      .then((data) => {
-        // Add a minimum loading time for better UX
-        return new Promise<BlogPost>((resolve) => {
-          setTimeout(() => resolve(data), 1000);
-        });
-      })
-      .then((data) => {
+    // Fetch post data from API
+    blogApi
+      .getPostById(params.slug)
+      .then((response) => {
+        const data = response.data;
         setPost(data);
 
         // Calculate reading time (average 200 words per minute)
         const words = data.content.split(/\s+/).length;
         setReadingTime(Math.ceil(words / 200));
       })
-      .catch(() => setPost(null))
+      .catch((error) => {
+        console.error("Error fetching post:", error);
+        setPost(null);
+      })
       .finally(() => setIsLoading(false));
   }, [params.slug]);
 
@@ -226,7 +215,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
       />
 
       {/* Social Share Sidebar */}
-      <SocialShare title={post.title} url={`/blog/${post.slug}`} />
+      <SocialShare title={post.name} url={`/blog/${post.slug}`} />
 
       <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
         {/* Hero Section with Breadcrumb */}
@@ -247,21 +236,21 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
                 </Link>
                 <ChevronRight className="w-4 h-4" />
                 <span className="text-foreground truncate max-w-[200px] sm:max-w-[300px] md:max-w-[500px]">
-                  {post.title}
+                  {post.name}
                 </span>
               </nav>
 
-              <h1 className="text-4xl md:text-5xl font-bold mb-4">{post.title}</h1>
+              <h1 className="text-4xl md:text-5xl font-bold mb-4">{post.name}</h1>
               <p className="text-xl text-muted-foreground mb-6">{post.description}</p>
 
               <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-6">
                 <span className="flex items-center gap-2">
                   <User className="w-4 h-4" />
-                  {post.author}
+                  {post.category.name}
                 </span>
                 <span className="flex items-center gap-2">
                   <CalendarDays className="w-4 h-4" />
-                  {new Date(post.date).toLocaleDateString("vi-VN")}
+                  {new Date(post.published_at * 1000).toLocaleDateString("vi-VN")}
                 </span>
                 <span className="flex items-center gap-2">
                   <Clock className="w-4 h-4" />
@@ -271,12 +260,12 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
 
               <div className="flex flex-wrap gap-2">
                 {post.tags.map((tag) => (
-                  <Link key={tag} href={`/blog/tag/${tag}`}>
+                  <Link key={tag.id} href={`/blog/tag/${tag.slug}`}>
                     <Badge
                       variant="secondary"
                       className="hover:bg-primary hover:text-primary-foreground transition-colors"
                     >
-                      {tag}
+                      {tag.name}
                     </Badge>
                   </Link>
                 ))}
@@ -291,11 +280,11 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
             {/* Article Content */}
             <article className="lg:col-span-9">
               <div className="bg-card rounded-lg border-none p-4 md:p-8 lg:p-[3.75rem]">
-                {post.image && (
+                {post.thumbnail_url && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={post.image}
-                    alt={post.title}
+                    src={post.thumbnail_url}
+                    alt={post.name}
                     className="w-full h-64 md:h-96 object-cover rounded-lg mb-8"
                   />
                 )}
@@ -351,12 +340,12 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
               <div className="mt-8 flex flex-wrap gap-2">
                 <span className="text-sm text-muted-foreground">Tags:</span>
                 {post.tags.map((tag) => (
-                  <Link key={tag} href={`/blog/tag/${tag}`}>
+                  <Link key={tag.id} href={`/blog/tag/${tag.slug}`}>
                     <Badge
                       variant="outline"
                       className="hover:bg-primary hover:text-primary-foreground transition-colors"
                     >
-                      {tag}
+                      {tag.name}
                     </Badge>
                   </Link>
                 ))}
@@ -368,7 +357,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
               <div className="sticky top-16 space-y-4">
                 {/* Table of Contents */}
                 <div className="bg-card rounded-lg border-none p-4">
-                  <h3 className="font-semibold text-sm mb-3 line-clamp-2">{post.title}</h3>
+                  <h3 className="font-semibold text-sm mb-3 line-clamp-2">{post.name}</h3>
 
                   {/* TOC Links */}
                   <nav className="space-y-0.5 mb-4 max-h-[400px] overflow-y-auto">

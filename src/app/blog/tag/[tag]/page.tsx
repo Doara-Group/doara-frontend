@@ -1,4 +1,8 @@
-import { getPostsByTag } from "@/lib/blog";
+"use client";
+
+import { useEffect, useState } from "react";
+import { blogApi } from "@/service/blog.api";
+import { BlogPost } from "@/types/blog.types";
 import { BlogHeader } from "@/components/blog/blog-header";
 import { BlogFooter } from "@/components/blog/blog-footer";
 import Link from "next/link";
@@ -6,8 +10,29 @@ import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Tag as TagIcon } from "lucide-react";
 
 export default function TagPage({ params }: { params: { tag: string } }) {
-  const posts = getPostsByTag(params.tag);
+  const [posts, setPosts] = useState<BlogPost[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const currentTag = decodeURIComponent(params.tag);
+
+  useEffect(() => {
+    const fetchPosts = async () => {
+      try {
+        const response = await blogApi.getPosts({ page: 1, page_size: 100 });
+        // Filter posts by tag slug
+        const filtered = response.data.filter((post) =>
+          post.tags.some((tag) => tag.slug === currentTag)
+        );
+        setPosts(filtered);
+      } catch (error) {
+        console.error("Error fetching posts:", error);
+        setPosts([]);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchPosts();
+  }, [currentTag]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -33,7 +58,11 @@ export default function TagPage({ params }: { params: { tag: string } }) {
         </div>
 
         {/* Blog Grid */}
-        {posts.length === 0 ? (
+        {isLoading ? (
+          <div className="text-center py-12">
+            <p className="text-muted-foreground">Loading...</p>
+          </div>
+        ) : posts.length === 0 ? (
           <div className="text-center py-12">
             <p className="text-muted-foreground">No posts found with this tag</p>
             <Link href="/blog" className="text-primary hover:underline mt-4 inline-block">
@@ -43,15 +72,15 @@ export default function TagPage({ params }: { params: { tag: string } }) {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {posts.map((post) => (
-              <Link key={post.slug} href={`/blog/${post.slug}`} className="group">
+              <Link key={post.id} href={`/blog/${post.id}`} className="group">
                 <article className="bg-card rounded-xl overflow-hidden border hover:border-primary/50 transition-all duration-300 hover:shadow-lg h-full flex flex-col">
                   {/* Image */}
                   <div className="relative h-48 bg-muted overflow-hidden">
-                    {post.image ? (
+                    {post.thumbnail_url ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={post.image}
-                        alt={post.title}
+                        src={post.thumbnail_url}
+                        alt={post.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     ) : (
@@ -64,20 +93,20 @@ export default function TagPage({ params }: { params: { tag: string } }) {
                   {/* Content */}
                   <div className="p-5 flex-1 flex flex-col">
                     <h2 className="text-lg font-semibold mb-3 group-hover:text-primary transition-colors line-clamp-2">
-                      {post.title}
+                      {post.name}
                     </h2>
 
                     <div className="mt-auto">
                       {post.tags.length > 0 && (
                         <Badge
                           variant={
-                            post.tags[0].toLowerCase() === currentTag.toLowerCase()
+                            post.tags[0].slug.toLowerCase() === currentTag.toLowerCase()
                               ? "default"
                               : "secondary"
                           }
                           className="text-xs font-medium"
                         >
-                          {post.tags[0]}
+                          {post.tags[0].name}
                         </Badge>
                       )}
                     </div>
